@@ -1,0 +1,26 @@
+name: phase2-precision
+description: >-
+  Writes fractional amounts. bank-v2 returns the correct scale-4 values in HTTP
+  responses but persists scale-2 HALF_EVEN values. Phase 2 compares the actual
+  database rows and reports the exact table, primary key and column.
+
+steps:
+  - name: create-dave-with-fractional-balance
+    request:
+      method: POST
+      path: /accounts
+      body:
+        owner: dave
+        initialBalance: 10.005
+    captures:
+      accountId: $.id
+
+  - name: deposit-fractional-amount
+    request:
+      method: POST
+      path: /accounts/{{accountId}}/deposit
+      headers:
+        X-User-Id: dave
+      body:
+        amount: 1.005
+        reference: phase2-precision-deposit

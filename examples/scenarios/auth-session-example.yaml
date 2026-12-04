@@ -1,0 +1,34 @@
+name: auth-session-example
+description: >-
+  Example showing auth/session flow support. TwinCheck keeps a separate cookie jar
+  per app per scenario, so session cookies persist across steps. Use captures for
+  JWTs, CSRF tokens, or header values.
+type: authored
+
+steps:
+  - name: login
+    request:
+      method: POST
+      path: /auth/login
+      body:
+        username: alice
+        password: secret
+    captures:
+      jwt: $.token
+      csrf: regex:name="csrf"\s+value="([^"]+)"
+
+  - name: fetch-profile-with-jwt
+    request:
+      method: GET
+      path: /me
+      headers:
+        Authorization: "Bearer {{jwt}}"
+
+  - name: post-with-csrf
+    request:
+      method: POST
+      path: /profile
+      headers:
+        X-CSRF-Token: "{{csrf}}"
+      body:
+        displayName: Alice

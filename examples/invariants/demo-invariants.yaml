@@ -1,0 +1,30 @@
+# Example business invariants — Phase 4 feature, NOT consumed by Phase 1.
+# An invariant query returns violating rows; an empty result means the invariant passed.
+# These are independent of old-vs-new comparison: the old version is an equivalence oracle,
+# not proof of absolute business correctness.
+
+invariants:
+  - name: account_balance_non_negative
+    severity: critical
+    sql: SELECT id FROM accounts WHERE balance < 0
+
+  - name: payment_references_valid_account
+    severity: critical
+    sql: >-
+      SELECT p.id FROM payments p
+      LEFT JOIN accounts a ON a.id = p.account_id
+      WHERE a.id IS NULL
+
+  - name: no_duplicate_payment_per_idempotency_key
+    severity: critical
+    sql: >-
+      SELECT idempotency_key, COUNT(*) AS occurrences FROM payments
+      GROUP BY idempotency_key HAVING COUNT(*) > 1
+
+  - name: transfer_legs_are_balanced
+    severity: high
+    sql: >-
+      SELECT reference FROM transactions
+      WHERE type IN ('TRANSFER_OUT', 'TRANSFER_IN')
+      GROUP BY reference
+      HAVING COUNT(DISTINCT type) <> 2

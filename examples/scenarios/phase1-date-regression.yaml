@@ -1,0 +1,22 @@
+name: phase1-date-regression
+description: >-
+  Reads seeded rows with fixed timestamps. bank-v1 emits 'yyyy-MM-dd HH:mm:ss'
+  while bank-v2 emits ISO-style 'yyyy-MM-ddTHH:mm:ss'. Both values represent the
+  same instant, so this is a pure JSON date-serialization difference.
+
+steps:
+  - name: read-seeded-account
+    request:
+      method: GET
+      path: /accounts/1
+      headers:
+        X-User-Id: alice
+    captures:
+      createdAt: $.createdAt
+
+  - name: list-seeded-transactions
+    request:
+      method: GET
+      path: /accounts/1/transactions
+      headers:
+        X-User-Id: alice

@@ -1,0 +1,22 @@
+spring:
+  application:
+    name: bank-v2
+  datasource:
+    url: ${BANK_DB_URL:jdbc:postgresql://127.0.0.1:5432/bank}
+    username: ${BANK_DB_USER:bank}
+    password: ${BANK_DB_PASSWORD:bank}
+  sql:
+    init:
+      mode: never          # TwinCheck pre-initializes the isolated DB from demo/shared/*.sql
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+server:
+  address: 127.0.0.1

@@ -1,0 +1,55 @@
+# Migration-aware TwinCheck configuration - UNSAFE migration demo
+migration-aware: true
+old-java: .tools/jdk-17.0.21.1+2/Contents/Home/bin/java
+new-java: /Library/Java/JavaVirtualMachines/jdk-21.jdk/Contents/Home/bin/java
+postgres-image: postgres:16
+readiness-timeout-seconds: 120
+build-timeout-seconds: 300
+http-timeout-seconds: 30
+skip-build: false
+report-directory: reports
+snapshot-all-tables: true
+timestamp-strategy: IGNORE
+
+old-database-scripts:
+  - demo/migration-aware/schema.sql
+  - demo/migration-aware/data.sql
+
+migration-scripts:
+  - demo/migration-aware/unsafe
+
+preservation-contracts:
+  - table: accounts
+    primary-key: id
+    preserve:
+      - id
+      - owner
+      - balance
+  - table: payments
+    primary-key: id
+    preserve:
+      - id
+      - idempotency_key
+      - account_id
+      - amount
+      - reference
+  - table: transactions
+    primary-key: id
+    preserve:
+      - id
+      - account_id
+      - type
+      - amount
+      - balance_after
+      - reference
+  - table: transaction_tags
+    primary-keys: [transaction_id, tag]
+    preserve:
+      - transaction_id
+      - tag
+      - note
+    mappings:
+      note: annotation
+
+invariants-file: examples/migration-aware/invariants.yaml
+sql-evidence-enabled: true

@@ -1,0 +1,24 @@
+name: redis-cache-compat
+description: Cross-version Redis cache compatibility over shared Redis
+type: state-compatibility
+stateType: cache
+stateProvider: redis
+observedKeys:
+  - cache:shared-key
+steps:
+  - name: write-cache
+    target: writer
+    request:
+      method: POST
+      path: /redis/cache/shared-key
+      headers:
+        Content-Type: application/json
+      body:
+        value: cached-payload
+        ttlSeconds: 300
+
+  - name: read-cache
+    target: reader
+    request:
+      method: GET
+      path: /redis/cache/shared-key

@@ -1,0 +1,92 @@
+name: phase1-baseline
+description: >-
+  Deterministic write responses and error responses that must be identical in
+  both versions. Write responses intentionally contain no DB-generated
+  timestamps, so this scenario is a true identical-behaviour baseline.
+  Includes variable capture (generated account id reused in the next request).
+
+steps:
+  - name: create-carol
+    request:
+      method: POST
+      path: /accounts
+      body:
+        owner: carol
+        initialBalance: 25.50
+    captures:
+      accountId: $.id
+
+  - name: deposit-into-carol
+    request:
+      method: POST
+      path: /accounts/{{accountId}}/deposit
+      headers:
+        X-User-Id: carol
+      body:
+        amount: 4.75
+        reference: phase1-deposit
+    captures:
+      transactionId: $.id
+
+  - name: withdraw-from-carol
+    request:
+      method: POST
+      path: /accounts/{{accountId}}/withdraw
+      headers:
+        X-User-Id: carol
+      body:
+        amount: 2.25
+        reference: phase1-withdraw
+
+  - name: transfer-alice-to-bob
+    request:
+      method: POST
+      path: /transfers
+      headers:
+        X-User-Id: alice
+      body:
+        fromAccountId: 1
+        toAccountId: 2
+        amount: 5.00
+        reference: phase1-transfer
+
+  - name: pay-bob
+    request:
+      method: POST
+      path: /payments
+      headers:
+        X-User-Id: bob
+        Idempotency-Key: phase1-payment-key
+      body:
+        accountId: 2
+        amount: 3.50
+        reference: phase1-payment
+
+  - name: pay-bob-retry
+    request:
+      method: POST
+      path: /payments
+      headers:
+        X-User-Id: bob
+        Idempotency-Key: phase1-payment-key
+      body:
+        accountId: 2
+        amount: 3.50
+        reference: phase1-payment
+
+  - name: insufficient-funds
+    request:
+      method: POST
+      path: /accounts/1/withdraw
+      headers:
+        X-User-Id: alice
+      body:
+        amount: 1000
+        reference: phase1-invalid
+
+  - name: unknown-account
+    request:
+      method: GET
+      path: /accounts/999
+      headers:
+        X-User-Id: alice

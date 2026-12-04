@@ -1,0 +1,14 @@
+spring:
+  session:
+    store-type: redis
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+  redis:
+    host: ${REDIS_HOST:127.0.0.1}
+    port: ${REDIS_PORT:6379}
+server:
+  servlet:
+    session:
+      timeout: 30m

@@ -1,0 +1,55 @@
+invariants:
+  - name: payment_idempotency_no_duplicate_keys
+    severity: critical
+    description: A payment retried with the same idempotency key must not create a second logical payment row.
+    sql: >-
+      SELECT idempotency_key, COUNT(*) AS occurrences
+      FROM payments
+      GROUP BY idempotency_key
+      HAVING COUNT(*) > 1
+
+  - name: transfer_atomicity_balanced_legs
+    severity: critical
+    description: A failed transfer must not leave a partial debit/credit/transfer record.
+    sql: >-
+      SELECT reference, COUNT(DISTINCT type) AS leg_types, COUNT(*) AS rows
+      FROM transactions
+      WHERE type IN ('TRANSFER_OUT', 'TRANSFER_IN')
+      GROUP BY reference
+      HAVING COUNT(DISTINCT type) <> 2
+
+  - name: account_balance_non_negative
+    severity: critical
+    description: Account balances must not become negative.
+    sql: SELECT id, owner, balance FROM accounts WHERE balance < 0
+
+  - name: transaction_balance_consistency
+    severity: high
+    description: Latest transaction balance_after should match account balance for accounts with transactions.
+    sql: >-
+      SELECT a.id, a.balance AS account_balance, t.balance_after AS last_tx_balance
+      FROM accounts a
+      JOIN (
+        SELECT DISTINCT ON (account_id) account_id, balance_after
+        FROM transactions
+        ORDER BY account_id, id DESC
+      ) t ON t.account_id = a.id
+      WHERE a.balance <> t.balance_after
+
+  - name: referential_integrity_transactions_accounts
+    severity: critical
+    description: Business records must reference valid parent records.
+    sql: >-
+      SELECT t.id, t.account_id
+      FROM transactions t
+      LEFT JOIN accounts a ON a.id = t.account_id
+      WHERE a.id IS NULL
+
+  - name: referential_integrity_payments_accounts
+    severity: critical
+    description: Payments must reference valid accounts.
+    sql: >-
+      SELECT p.id, p.account_id
+      FROM payments p
+      LEFT JOIN accounts a ON a.id = p.account_id
+      WHERE a.id IS NULL

@@ -1,0 +1,88 @@
+# Copy to twincheck-config.yaml and adjust paths for your machine.
+old-java: .tools/jdk-17.0.21.1+2/Contents/Home/bin/java
+new-java: /Library/Java/JavaVirtualMachines/jdk-21.jdk/Contents/Home/bin/java
+postgres-image: postgres:16
+readiness-timeout-seconds: 90
+build-timeout-seconds: 300
+http-timeout-seconds: 30
+skip-build: false
+report-directory: reports
+database-scripts:
+  - demo/shared/schema.sql
+  - demo/shared/data.sql
+# All active normalization rules appear verbatim in every report.
+ignored-headers:
+  - Date
+  - Server
+  - Connection
+  - Content-Length
+  - Transfer-Encoding
+  - Keep-Alive
+ignored-json-paths: []
+
+# Phase 2: persisted-state comparison
+snapshot-all-tables: true       # discover every business table in the public schema
+snapshot-tables:
+  - accounts
+  - transactions
+  - payments
+  - transaction_tags            # composite primary key (transaction_id, tag)
+table-primary-keys:
+  accounts: [id]
+  transactions: [id]
+  payments: [id]
+  transaction_tags: [transaction_id, tag]
+timestamp-columns:
+  - created_at
+timestamp-strategy: IGNORE        # IGNORE | TRUNCATE_TO_SECONDS | NONE
+ignored-database-columns: []
+# Format: old=new (global) or table.column:old=new (scoped).
+# A configured mapping is applied before comparison and preserved as evidence.
+id-mappings: []
+
+# Phase 3: adversarial scenario generation
+generate-adversarial: false
+adversarial-concurrency: 10
+adversarial-iterations: 1
+
+# Phase 5: upgrade impact evidence pack
+impact-analysis: false
+
+# Phase 4: migration-aware stateful upgrade verification
+# migration-aware: true
+# old-database-scripts:
+#   - demo/migration-aware/schema.sql
+#   - demo/migration-aware/data.sql
+# migration-scripts:
+#   - demo/migration-aware/safe
+# migration-executor: sql
+# sql-evidence-enabled: false
+# preservation-contracts:
+#   - table: accounts
+#     primary-key: id
+#     preserve: [id, balance, owner]
+# invariants-file: examples/migration-aware/invariants.yaml
+
+# Phase 6A: Redis cross-version state compatibility
+# redis-enabled: true
+# redis-image: redis:7
+# redis-ttl-tolerance-seconds: 2
+# state-compatibility-scenarios:
+#   - examples/state-compat/redis-session.yaml
+
+# Phase 7: Operational Regression Attribution & Work Amplification Analysis
+# operational-resilience: true
+# operational-measurement-categories: [HTTP, JVM_RESOURCES, DATABASE, DOWNSTREAM]
+# operational-concurrency: 4
+# operational-request-rate-per-second: 0
+# operational-warmup-seconds: 5
+# operational-measurement-seconds: 15
+# operational-repetitions: 1
+# operational-timeout-seconds: 30
+# operational-workload-scenarios:
+#   - examples/scenarios/phase1-baseline.yaml
+# operational-instrumentation-enabled: true
+# operational-thresholds:
+#   p95LatencyMs: 25.0
+#   throughputPerSecond: -15.0
+#   sqlStatementsPerSuccessfulOperation: 25.0

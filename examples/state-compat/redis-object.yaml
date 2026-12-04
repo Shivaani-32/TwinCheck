@@ -1,0 +1,24 @@
+name: redis-object-compat
+description: Cross-version serialized Java object compatibility over shared Redis
+type: state-compatibility
+stateType: serialized-object
+stateProvider: redis
+observedKeys:
+  - obj:shared-object
+steps:
+  - name: write-object
+    target: writer
+    request:
+      method: POST
+      path: /redis/object/shared-object
+      headers:
+        Content-Type: application/json
+      body:
+        id: shared-object
+        value: payload-v1
+
+  - name: read-object
+    target: reader
+    request:
+      method: GET
+      path: /redis/object/shared-object

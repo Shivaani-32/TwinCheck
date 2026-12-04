@@ -1,0 +1,18 @@
+name: phase2-partial-transfer
+description: >-
+  Transfers to a non-existent account. Both versions return the same HTTP 404,
+  but bank-v2 commits the first leg before the second fails. The persisted row
+  and balance differ even though the HTTP response does not.
+
+steps:
+  - name: transfer-to-missing-account
+    request:
+      method: POST
+      path: /transfers
+      headers:
+        X-User-Id: alice
+      body:
+        fromAccountId: 1
+        toAccountId: 999
+        amount: 5.00
+        reference: phase2-partial-transfer

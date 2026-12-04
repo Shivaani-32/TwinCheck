@@ -1,0 +1,26 @@
+name: redis-session-compat
+description: Cross-version Spring Session compatibility over shared Redis
+type: state-compatibility
+stateType: session
+stateProvider: redis
+observedKeys: []
+steps:
+  - name: write-session
+    target: writer
+    request:
+      method: POST
+      path: /redis/session
+      headers:
+        Content-Type: application/json
+      body:
+        value: alice
+    captures:
+      sessionCookie: set-cookie:SESSION
+
+  - name: read-session
+    target: reader
+    request:
+      method: GET
+      path: /redis/session
+      headers:
+        Cookie: "SESSION={{sessionCookie}}"
