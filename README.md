@@ -121,8 +121,37 @@ The demos include planted regressions, along with safe and unsafe migration exam
 For more details, see:
 
 - [`demo/README.md`](demo/README.md) — Demo applications and planted regressions.
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — System architecture.
-- [`docs/KNOWN_LIMITATIONS.md`](docs/KNOWN_LIMITATIONS.md) — Known limitations.
+## Architecture Flow
+
+```mermaid
+flowchart LR
+    A[User / CI runs TwinCheck] --> B[Load config + scenarios]
+    B --> C[Preflight checks<br/>Docker, Java, files, jars, YAML]
+    C --> D[Start isolated test setup<br/>Testcontainers Postgres/Redis]
+
+    D --> E1[Start OLD app version]
+    D --> E2[Start NEW app version]
+
+    E1 --> F[Run same scenarios on both]
+    E2 --> F
+
+    F --> G1[Compare API responses<br/>status / headers / JSON]
+    F --> G2[Compare database end-state<br/>tables / rows / columns]
+    F --> G3[Optional checks<br/>migration, impact, Redis, operational]
+
+    G1 --> H[Build RunReport + Coverage map]
+    G2 --> H
+    G3 --> H
+
+    H --> I[Generate evidence artifacts]
+    I --> J1[report.json / report.html]
+    I --> J2[junit.xml / report.sarif]
+    I --> J3[repro bundle zip]
+
+    J1 --> K[Dashboard / Developer review]
+    J2 --> L[CI / GitHub Actions]
+    J3 --> K
+```
 
 ---
 
