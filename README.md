@@ -1,126 +1,129 @@
 # TwinCheck
 
-Differential stateful verifier for Spring Boot upgrades.
+**Differential, Stateful Verification for Spring Boot Upgrades**
 
-TwinCheck answers: *after upgrading a Spring Boot application, does it still produce the same correct behaviour — including persisted state — under retries, concurrency and invalid inputs, even when HTTP responses look successful?*
+TwinCheck runs your old and new Spring Boot versions side by side, replays the same scenarios against both, and compares what each returns and what each leaves in the database.
 
-It runs an **old** version (behavioural oracle) and a **new** version against **separate isolated PostgreSQL databases** initialized from the same deterministic snapshot, replays the same scenario against both, and compares HTTP and database end-state evidence. With `--adversarial`, it also generates retry, concurrent and boundary scenarios. Later phases add SQL invariants and reporting.
+It catches upgrade bugs that healthy-looking HTTP responses can hide: double-applied payments, lost precision, dropped rows, and unreadable sessions.
 
-> **Current status: Phases 1–6A implemented.** External OSS validation is intentionally not implemented yet.
-> See [docs/PHASE1.md](docs/PHASE1.md), [docs/PHASE2.md](docs/PHASE2.md), [docs/PHASE3.md](docs/PHASE3.md),
-> [docs/PHASE4.md](docs/PHASE4.md), [docs/PHASE5.md](docs/PHASE5.md) and [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
+## What It Does
 
-## Layout
+- **HTTP Comparison:** Compares status codes, headers, and JSON bodies, showing the exact path and both values for every difference.
+- **Database Comparison:** Performs row-by-row, primary-key-matched comparisons after every scenario, detecting inserted, deleted, and changed rows, including type, nullability, and decimal-scale differences.
+- **Adversarial Scenarios (`--adversarial`):** Generates retry, concurrency, and boundary/invalid-input tests.
+- **Migration Verification (`--migration-aware`):** Runs the new migration on a copy of the old populated database, then checks schema changes, data preservation contracts, and business invariants, with separate verdicts for each.
+- **Impact Analysis (`--impact-analysis`):** Links detected regressions to dependency, configuration, source-code, or migration changes that may explain them, with confidence levels.
+- **Redis State Compatibility (`--redis-enabled`):** Checks whether sessions, cache entries, and application state written by one version can be read by the other, in both directions, with same-version controls.
+- **Evidence Reports:** Generates HTML, JSON, JUnit XML, and SARIF reports, with sensitive values redacted.
 
-```
-demo/shared/schema.sql, data.sql   canonical schema + deterministic seed (one source of truth)
-demo/bank-v1/                     Spring Boot 2.7.18, Java 17 (oracle)
-demo/bank-v2/                     Spring Boot 3.5.16, Java 21 (upgrade under test)
-twincheck/                        Java 21 CLI (Picocli + Spring Boot 3 + Testcontainers)
-examples/scenarios/               YAML scenarios
-examples/invariants/              example invariant definitions (consumed in Phase 4)
-docs/                             architecture, phase notes, limitations
-reports/                          generated per-run HTML + JSON evidence
-.tools/                           local JDK 17 (not installed system-wide, gitignored)
-```
+Each version is built and run using its own JDK against an isolated PostgreSQL container. Both databases are reset to the same snapshot before every scenario.
 
-## Prerequisites
+## How It Differs
 
-- Java 21, Maven 3.9+, Docker daemon running (Testcontainers).
-- Java 17 executable for `bank-v1`. This workspace contains an extracted Temurin JDK 17 at
-  `.tools/jdk-17.0.21.1+2/Contents/Home/bin/java` — nothing was installed globally.
+| Tool | What It Does | What TwinCheck Adds |
+|---|---|---|
+| OpenRewrite, Spring Boot Migrator | Automate code changes for upgrades | Shows what changed in application behaviour and persisted data afterwards |
+| Flyway, Liquibase, Atlas | Run and validate migrations | Verifies the application and migrated data, not just the migration scripts |
+| Diffy, behaviordiff | Compare responses or application state between versions | Spring Boot upgrade focus, per-version JDKs, migration checks, invariants, impact analysis, and Redis compatibility |
+| migcheck | Finds old-release queries that fail on a new schema | Compares application behaviour and persisted data |
+| EvoMaster, Keploy | Generate or replay API tests | Compares two live application versions side by side |
 
-## Build and test
+## Quick Start
 
-```bash
-# Build demo applications with their own JDKs
-JAVA_HOME=$PWD/.tools/jdk-17.0.21.1+2/Contents/Home mvn -B -q -f demo/bank-v1/pom.xml clean package -DskipTests
-JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-21.jdk/Contents/Home mvn -B -q -f demo/bank-v2/pom.xml clean package -DskipTests
+**Prerequisites:** Java 21, Maven 3.9+, a Java 17 executable for the demo, and Docker running.
 
-# Unit + integration + end-to-end tests (real apps, two PostgreSQL containers)
-mvn -B -f twincheck/pom.xml test
-```
-
-Actual Phase 3 result: `Tests run: 41, Failures: 0, Errors: 0, Skipped: 0 — BUILD SUCCESS`.
-
-## Run
+Set your Java paths:
 
 ```bash
-mvn -B -q -f twincheck/pom.xml package -DskipTests
-
-java -jar twincheck/target/twincheck.jar run \
-  --old demo/bank-v1 \
-  --new demo/bank-v2 \
-  --scenarios examples/scenarios \
-  --old-java "$PWD/.tools/jdk-17.0.21.1+2/Contents/Home/bin/java" \
-  --new-java /Library/Java/JavaVirtualMachines/jdk-21.jdk/Contents/Home/bin/java \
-  --skip-build \
-  --adversarial
+export JAVA17_HOME=/path/to/jdk-17
+export JAVA21_HOME=/path/to/jdk-21
 ```
 
-`--adversarial` generates retry, concurrent-withdrawal and boundary/invalid-input scenarios. Concurrent outcomes are reported as observed frequency, not deterministic proof.
+**Build the demo applications and TwinCheck:**
 
-`--migration-aware` (or `migration-aware: true` in config) runs Phase 4 migration-aware stateful upgrade verification: it initializes the old DB, copies old data to an isolated upgrade DB, executes the configured migration path, compares schema evolution and preservation contracts, then runs equivalent scenarios against the old app and the new app on the migrated DB. See `examples/migration-aware/safe.yaml` and `examples/migration-aware/unsafe.yaml`.
+```bash
+JAVA_HOME=$JAVA17_HOME mvn -B -q -f demo/bank-v1/pom.xml clean package -DskipTests
 
-`--impact-analysis` (or `impact-analysis: true` in config) generates a Phase 5 upgrade impact evidence pack: a deterministic change inventory (dependencies, Java/Spring Boot, config, source code, DB migration scripts) and evidence-backed correlations from detected Phase 1–4 regressions to actual changes. Correlations are classified as `DIRECT_EVIDENCE`, `STRONG_CORRELATION`, `POSSIBLE_CORRELATION`, or `INCONCLUSIVE`; correlation never proves causation.
+JAVA_HOME=$JAVA21_HOME mvn -B -q -f demo/bank-v2/pom.xml clean package -DskipTests
 
-## Phase 6A: Redis cross-version state compatibility
+JAVA_HOME=$JAVA21_HOME mvn -B -q -f twincheck/pom.xml package -DskipTests
+```
 
-Phase 6A verifies whether state written by one Spring Boot app version can be read by another over a shared Redis Testcontainers instance.
+**Run TwinCheck:**
 
 ```bash
 java -jar twincheck/target/twincheck.jar run \
   --old demo/bank-v1 --new demo/bank-v2 \
-  --scenarios examples/scenarios/phase1-baseline.yaml \
-  --state-compatibility-scenarios examples/state-compat \
-  --redis-enabled --redis-regression none --skip-build \
-  --old-java .tools/jdk-17.0.21.1+2/Contents/Home/bin/java \
-  --new-java $JAVA_HOME/bin/java
+  --scenarios examples/scenarios \
+  --old-java "$JAVA17_HOME/bin/java" \
+  --new-java "$JAVA21_HOME/bin/java" \
+  --skip-build --adversarial
 ```
 
-Key options/config:
+Open `reports/<run-id>/report.html` to view the results.
 
-- `--redis-enabled` / `redis-enabled: true`
-- `--redis-image` / `redis-image: redis:7`
-- `--redis-ttl-tolerance-seconds` / `redis-ttl-tolerance-seconds: 2`
-- `--state-compatibility-scenarios` / `state-compatibility-scenarios: [...]`
-- `--redis-regression none|bidirectional|directional` (demo planted regression mode)
+**Run the test suite:**
 
-State compatibility scenarios support `target: old|new|writer|reader`. Writer/reader scenarios run same-version controls and both cross-version directions. Reports include verdicts (`PASS|FAIL|INCONCLUSIVE`), reason codes, control outcomes, and safe Redis metadata only (key names, type, TTL, size, hash). Raw Redis values, cookies, and session tokens are redacted from JSON/HTML reports and logs.
+```bash
+JAVA_HOME=$JAVA21_HOME mvn -B -f twincheck/pom.xml test
+```
 
-`--skip-build` reuses jars built above; omit it to have TwinCheck build each version with its own JDK.
-Copy `twincheck-config.example.yaml` to `twincheck-config.yaml` and pass `--config` to change timeouts,
-postgres image, ignored headers/paths, or report directory. Every active normalization rule is printed
-in the report.
+## Common Runs
 
-A successful CLI run writes `reports/<run-id>/report.html`, `report.json`, `junit.xml`, `report.sarif`, and separate redacted stdout/stderr logs for both applications. Exit codes: `0` clean/no blocking findings, `2` regression/fail/unsafe detected, `3` inconclusive with `--fail-on-inconclusive`.
+| Goal | Option |
+|---|---|
+| Verify a migration | `--migration-aware --config examples/migration-aware/safe.yaml` (or `unsafe.yaml`) |
+| Find likely regression causes | `--impact-analysis` |
+| Check Redis state compatibility | `--state-compatibility-scenarios examples/state-compat --redis-enabled` |
 
-## Phase plan
+Copy `twincheck-config.example.yaml` and pass it using `--config` to configure ignore rules, ID mappings, database scripts, preservation contracts, and invariants.
 
-| Phase | Feature | Status |
-|---|---|---|
-| 1 | Runner + HTTP differential testing | **Implemented, tested** |
-| 2 | Database end-state comparison | **Implemented, tested** |
-| 3 | Adversarial scenario generation | **Implemented** |
-| 4 | Migration-aware upgrade verification + invariants | **Implemented** |
-| 5 | Upgrade impact evidence pack | **Implemented** |
-| — | `reproduce` command / full reporting workflow | Not started |
-| — | External OSS application validation | Not started |
+Run `java -jar twincheck/target/twincheck.jar run --help` for the complete command-line reference.
 
-## Design in one paragraph
+## Using TwinCheck With Your Own Application
 
-Two independently built and launched applications, two isolated PostgreSQL containers, one canonical
-SQL snapshot applied to both before *every* scenario, an HTTP comparator and a database end-state
-comparator that both report evidence (exact status/headers/JSON paths or table/primary key/column and
-both values). Generated IDs are captured from the old version and reused in both; configured ID
-mappings are applied before row matching. Nothing is normalized unless explicitly configured, and
-even ignored differences are preserved as evidence. The old version is an oracle for **equivalence**,
-not proof of business correctness — independent invariants are a later phase.
+1. Point `--old` and `--new` to the respective application project directories or JARs.
+2. Configure `--old-java` and `--new-java` with the appropriate Java executables.
+3. Ensure each application exposes a working `/actuator/health` endpoint.
+4. Provide database schema and seed SQL scripts.
+5. Write YAML scenarios for the workflows you want to verify. See `examples/scenarios`.
+6. Configure ignore rules for fields that legitimately differ between versions.
 
-## Documentation
+## Reports and Exit Codes
 
-- [Architecture](docs/ARCHITECTURE.md)
-- [Demo application and planted regressions](demo/README.md)
-- [Phase 1 notes and results](docs/PHASE1.md)
-- [Known limitations](docs/KNOWN_LIMITATIONS.md)
-- [Example scenarios](examples/scenarios) · [Example invariants](examples/invariants)
+Every run generates a directory under `reports/<run-id>/`:
+
+| File | Purpose |
+|---|---|
+| `report.html` | Human-readable verification report |
+| `report.json` | Machine-readable evidence |
+| `junit.xml` | JUnit-compatible test results |
+| `report.sarif` | Static analysis and code-scanning integration |
+| Application logs | Redacted stdout and stderr from both versions |
+
+**Exit codes:**
+
+| Code | Meaning |
+|---|---|
+| `0` | Clean |
+| `2` | Regression, failure, or unsafe change detected |
+| `3` | Inconclusive result (with `--fail-on-inconclusive`) |
+
+## Demo Applications and Documentation
+
+The repository includes two demo applications:
+
+- **bank-v1:** Spring Boot 2.7, Java 17 — behavioural reference.
+- **bank-v2:** Spring Boot 3.5, Java 21 — upgraded application under test.
+
+The demos include planted regressions, along with safe and unsafe migration examples.
+
+For more details, see:
+
+- [`demo/README.md`](demo/README.md) — Demo applications and planted regressions.
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — System architecture.
+- [`docs/KNOWN_LIMITATIONS.md`](docs/KNOWN_LIMITATIONS.md) — Known limitations.
+
+---
+
+**TwinCheck — Verify that your Spring Boot upgrade still does the right thing, not just that it runs.**
